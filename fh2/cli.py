@@ -343,26 +343,60 @@ def cmd_run(args: argparse.Namespace) -> int:
 
 
 def cmd_dispatch(args: argparse.Namespace) -> int:
+    files = [f.strip() for f in (args.files or "").split(",") if f.strip()]
+    expected = [f.strip() for f in (args.expected_files or "").split(",") if f.strip()]
+    workdir = Path(args.workdir).resolve()
+
+    if args.compact:
+        from .mcp_server import execute_compact_dispatch
+
+        digest = execute_compact_dispatch(
+            state_dir=args.state_dir,
+            title=args.title,
+            instruction=args.instruction,
+            workdir=workdir,
+            target_files=files,
+            expected_files=expected,
+            verify_cmd=args.verify or "",
+            difficulty=args.difficulty,
+            category=args.category,
+            max_turns=args.max_turns if not args.auto_route else None,
+            reasoning_effort="" if args.auto_route else args.reasoning_effort,
+            require_verify_run=args.require_verify_run,
+            archive=not args.no_archive,
+        )
+        print(json.dumps(digest, indent=2))
+        return 0 if digest.get("ok") else 1
+
     store = QuorumStore(args.state_dir)
     tcfg = TunnelConfig.load(args.state_dir)
     backend = OpenAICompatibleQwenBackend(tcfg)
     worker = QwenCodingWorker(backend, store.active_harness_dir)
 
     chunk_id = args.chunk_id or f"chunk-{uuid.uuid4().hex[:8]}"
-    files = [f.strip() for f in (args.files or "").split(",") if f.strip()]
-    expected = [f.strip() for f in (args.expected_files or "").split(",") if f.strip()]
-    workdir = Path(args.workdir).resolve()
-
     effort = args.reasoning_effort
     max_turns = args.max_turns
     max_tokens = None
     schedule = None
+    gen_high = 0
+    fix_high = 0
+    min_eff = "off"
     if args.auto_route:
         prof = route_task(args.instruction, difficulty=args.difficulty, category=args.category)
         effort = prof.reasoning_effort
         max_turns = prof.max_turns_chunk1
         max_tokens = prof.max_tokens
         schedule = prof.reasoning_schedule
+        gen_high = prof.gen_high_turns
+        fix_high = prof.fix_high_turns
+        min_eff = prof.min_reasoning_effort
+
+    scfg = StudioConfig.load(args.state_dir)
+    sys1 = SystemOneEngine.from_url(
+        scfg.system1_url or None,
+        mode=scfg.system1_mode,
+        model=scfg.system1_model,
+    )
 
     chunk = CodingChunk(
         chunk_id=chunk_id,
@@ -377,6 +411,10 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         require_verify_run=args.require_verify_run,
         max_tokens=max_tokens,
         reasoning_schedule=schedule,
+        gen_high_turns=gen_high,
+        fix_high_turns=fix_high,
+        min_reasoning_effort=min_eff,
+        system_one=sys1,
     )
     if not args.no_archive:
         store.archive_chunk(chunk, workdir)
@@ -384,6 +422,36 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
     res = worker.execute_chunk(chunk)
     print(json.dumps(res.to_dict(), indent=2))
     return 0 if res.ok else 1
+
+
+def cmd_mcp(args: argparse.Namespace) -> int:
+    from .mcp_server import run_mcp_stdio_server
+
+    return run_mcp_stdio_server(state_dir=args.state_dir)
+
+
+def cmd_install_skill(args: argparse.Namespace) -> int:
+    from .skill_installer import install_skills
+
+    report = install_skills(
+        target=args.target,
+        workspace_dir=Path(args.workdir).resolve(),
+        write_workspace_mcp=args.with_mcp,
+    )
+    if args.json:
+        print(json.dumps(report, indent=2))
+        return 0
+
+    print(f"FreeHand x Harness² (`fh2` v{report['version']}) — Agent Skill Installer")
+    print("=" * 68)
+    for item in report["installed"]:
+        print(f"  [{item['platform']}] ({item['kind']}) -> {item['path']}")
+    if report["workspace_mcp_config"]:
+        print(f"  [mcp] Wrote `.mcp.json` -> {report['workspace_mcp_config']}")
+    print("-" * 68)
+    print("  Ready! Antigravity, Claude Code, and OpenAI Codex can now act as the")
+    print("  Frontier FreeHand Orchestrator over your local/Colab Qwen4-35B-A3B worker.")
+    return 0
 
 
 def cmd_vote(args: argparse.Namespace) -> int:
@@ -606,6 +674,34 @@ def build_parser() -> argparse.ArgumentParser:
     c_doc.add_argument("--json", action="store_true", help="Output JSON diagnostics")
     c_doc.set_defaults(func=cmd_doctor)
 
+    c_sk = sub.add_parser(
+        "install-skill",
+        help="Install FreeHand x Harness² skill/plugin for Antigravity, Claude Code, and OpenAI Codex",
+    )
+    c_sk.add_argument(
+        "--target",
+        default="auto",
+        choices=(
+            "auto",
+            "all",
+            "antigravity",
+            "antigravity-plugin",
+            "claude",
+            "codex",
+            "agents",
+            "workspace",
+            "workspace-claude",
+        ),
+        help="Destination agent platform (default: auto-detect all installed platforms)",
+    )
+    c_sk.add_argument("--workdir", default=".", help="Workspace path when using --target workspace or --with-mcp")
+    c_sk.add_argument("--with-mcp", action="store_true", help="Also register `fh2 mcp` in `<workdir>/.mcp.json`")
+    c_sk.add_argument("--json", action="store_true", help="Output JSON install report")
+    c_sk.set_defaults(func=cmd_install_skill)
+
+    c_mcp = sub.add_parser("mcp", help="Run zero-dependency stdio MCP server for Antigravity, Claude Code, and Codex")
+    c_mcp.set_defaults(func=cmd_mcp)
+
     c_conn = sub.add_parser("connect", help="Connect to local or Colab Qwen4-35B-A3B endpoint")
     c_conn.add_argument("--api-base", required=True, help="e.g. http://127.0.0.1:18080/v1 or Cloudflare URL")
     c_conn.add_argument("--api-key", default="none", help="Bearer API key (default: none)")
@@ -633,6 +729,11 @@ def build_parser() -> argparse.ArgumentParser:
     c_disp.add_argument("--category", default="general")
     c_disp.add_argument("--require-verify-run", action="store_true", help="Block stop until run_cmd verifies edits")
     c_disp.add_argument("--no-archive", action="store_true")
+    c_disp.add_argument(
+        "--compact",
+        action="store_true",
+        help="Return ~250-token FreeHand digest (recommended for Antigravity / Claude Code / Codex skills)",
+    )
     c_disp.set_defaults(func=cmd_dispatch)
 
     c_vote = sub.add_parser("vote", help="Cast a frontier vote to evolve Qwen4's Harness² tree (>3 votes)")

@@ -169,6 +169,59 @@ fh2 run --solo "Add JSON output support to cli.py and verify tests pass" \
 
 ---
 
+## Use Antigravity, Claude Code, or OpenAI Codex as the Frontier Orchestrator
+
+Already have a subscription to **Google Antigravity**, **Anthropic Claude Code**, or **OpenAI Codex**? You do **not** need a separate pay-as-you-go API key.
+
+`freehand-harness2` ships natively as a **universal Agent Skill**, **Plugin Bundle**, and **zero-dependency Stdio MCP Server (`fh2 mcp`)**. Your IDE/CLI agent acts as the **Microsoft FreeHand Frontier Orchestrator**, delegating 85–95% of heavy file reading, editing, and test-fix loops to your local or Colab `Qwen4-35B-A3B` worker (`Harness²` `c1..c8`), stretching your 5-hour / weekly frontier subscription quota by **5x–10x**.
+
+### Option A — 1-Command Local Skill Install (via `fh2` CLI)
+
+After installing `fh2`, run:
+
+```bash
+# Auto-detects & installs into Antigravity, Claude Code, OpenAI Codex, and ~/.agents/skills:
+fh2 install-skill
+
+# Or install as a full toggleable Antigravity Plugin bundle (with logo & starter prompts):
+fh2 install-skill --target antigravity-plugin
+```
+
+### Option B — Install Directly from GitHub (Published Skill & Plugins)
+
+Because this repository includes root [`skills/freehand-harness2/SKILL.md`](skills/freehand-harness2/SKILL.md), [`skills/freehand-harness2/agents/openai.yaml`](skills/freehand-harness2/agents/openai.yaml), [`plugin.json`](plugin.json), and [`.claude-plugin/`](.claude-plugin/plugin.json), users can install it straight from GitHub on all three platforms:
+
+- **Universal `skills` CLI (Antigravity, Claude Code, Codex, Cursor)**:
+  ```bash
+  npx skills add <your-username>/freehand-harness2
+  ```
+- **OpenAI Codex (`$freehand-harness2`)**:
+  Ask Codex: *"Install the `skills/freehand-harness2` skill from `<your-username>/freehand-harness2`"* (or invoke `$freehand-harness2` once installed).
+- **Anthropic Claude Code (`/plugin` & `/freehand-harness2`)**:
+  ```text
+  /plugin marketplace add <your-username>/freehand-harness2
+  /plugin install freehand-harness2
+  ```
+- **Google Antigravity Plugin**:
+  Install via `fh2 install-skill --target antigravity-plugin` (creates `~/.gemini/config/plugins/freehand-harness2/`) or publish the repository root (`plugin.json` + `skills/` + `assets/logo.svg`) directly as an Antigravity plugin.
+
+### Option C — Optional Zero-Dependency Stdio MCP Server (`fh2 mcp`)
+
+In addition to `SKILL.md` (`fh2 dispatch --compact`), you can attach `fh2` as a native stdio MCP server exposing `fh2_doctor`, `fh2_connect`, `fh2_dispatch`, and `fh2_vote`:
+
+```bash
+# Claude Code
+claude mcp add freehand-harness2 -- fh2 mcp
+
+# OpenAI Codex
+codex mcp add freehand-harness2 -- fh2 mcp
+
+# Workspace .mcp.json (Antigravity / Claude Code)
+fh2 install-skill --target workspace --with-mcp
+```
+
+---
+
 ## Quorum-Driven `Harness²` Self-Evolution (`> 3` Votes Rule)
 
 Instead of letting a single noisy prompt mutation corrupt the local worker's instructions, `fh2` combines **semantic vote bucketing** with Google `Harness²`'s **`Propose → Probe → Compose`** verification gate:
@@ -191,10 +244,12 @@ fh2 vote \
 | :--- | :--- |
 | `fh2 ui` / `fh2 --ui` | Start the Localhost Web Studio (`http://127.0.0.1:7860`) and open in browser |
 | `fh2 run "<task>"` | Run a coding task end-to-end (`--workdir`, `--verify`, `--provider`, `--solo`) |
+| `fh2 install-skill` | Install `freehand-harness2` skill/plugin into Antigravity, Claude Code, and Codex |
+| `fh2 mcp` | Start zero-dependency stdio MCP server (`fh2_doctor`, `fh2_dispatch`, `fh2_vote`) |
 | `fh2 doctor [--ping]` | Check Python, Git, active `Harness²` `c1..c8` tree, and live model latency |
 | `fh2 connect` | Configure & smoke-test a local or Colab `Qwen4-35B-A3B` endpoint |
 | `fh2 status` | Print active `Harness²` version, `c1..c8` character census, and quorum buckets |
-| `fh2 dispatch` | Dispatch a single atomic coding chunk directly to `Qwen4-35B-A3B` |
+| `fh2 dispatch [--compact]` | Dispatch an atomic coding chunk to `Qwen4-35B-A3B` (`--compact` for ~250-tok digest) |
 | `fh2 vote` | Cast a vote toward a `c1..c8` `Harness²` upgrade (`>3` votes auto-evolves) |
 | `fh2 orchestrate` | Low-level FreeHand v5 orchestrator runner (API, `carbon-bridge`, or `solo`) |
 | `fh2 graph` | Run or export `fh2 v4` Andorra-style typed `Plan → Build → Verify` graphs |

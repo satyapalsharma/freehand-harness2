@@ -1,0 +1,13 @@
+{
+  "name": "freehand-harness2-marketplace",
+  "owner": {
+    "name": "FreeHand x Harness² Contributors"
+  },
+  "plugins": [
+    {
+      "name": "freehand-harness2",
+      "source": "./",
+      "description": "Use Claude Code as the Frontier FreeHand Orchestrator over local/Colab Qwen4-35B-A3B on Google Harness² (c1..c8) with >3-vote quorum evolution."
+    }
+  ]
+}

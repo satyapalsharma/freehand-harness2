@@ -1,0 +1,9 @@
+interface:
+  display_name: "FreeHand x Harness²"
+  short_description: "Frontier orchestration over local Qwen4 on Harness²"
+  icon_large: "./assets/logo.svg"
+  brand_color: "#2563EB"
+  default_prompt: "Use $freehand-harness2 to decompose this coding task into atomic chunks for local Qwen4-35B-A3B and verify the final git diff."
+
+policy:
+  allow_implicit_invocation: true

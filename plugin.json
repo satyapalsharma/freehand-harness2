@@ -1,0 +1,12 @@
+{
+  "name": "freehand-harness2",
+  "displayName": "FreeHand × Harness²",
+  "version": "1.1.0",
+  "description": "Use Antigravity as the Frontier FreeHand Orchestrator while offloading heavy file reading, code editing, and test loops to local/Colab Qwen4-35B-A3B on Google Harness² with >3-vote quorum self-evolution.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Use freehand-harness2 to check my local Qwen4 worker and solve a bug in this repo",
+    "Decompose this feature into atomic chunks for Qwen4-35B-A3B and verify the final git diff",
+    "Launch the fh2 Localhost Web Studio so I can inspect Harness² c1..c8 and quorum votes"
+  ]
+}

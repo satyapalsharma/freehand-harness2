@@ -95,7 +95,7 @@ def _http_json(
 
 
 def test_bundled_harness2_and_version() -> None:
-    assert __version__ == "1.0.0"
+    assert __version__ == "1.1.0"
     assert (BUNDLED_VENDOR / "harness2" / "core" / "tree.py").is_file()
     assert (BUNDLED_VENDOR / "harness2" / "LICENSE").is_file()
 
@@ -127,9 +127,146 @@ def test_cli_doctor_json(tmp_path: Path, capsys: Any) -> None:
     assert rc == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is True
-    assert out["fh2_version"] == "1.0.0"
+    assert out["fh2_version"] == "1.1.0"
     assert out["harness2"]["bundled_core"] is True
     assert out["harness2"]["active_version"] == "v0"
+
+
+def test_skill_installer_all_platforms_and_plugin_manifests(tmp_path: Path, monkeypatch: Any) -> None:
+    from fh2 import PACKAGE_ROOT
+    from fh2.skill_installer import install_skills
+
+    fake_home = tmp_path / "home"
+    for d in (
+        fake_home / ".gemini" / "config",
+        fake_home / ".agents",
+        fake_home / ".claude",
+        fake_home / ".codex",
+    ):
+        d.mkdir(parents=True)
+    monkeypatch.setenv("CODEX_HOME", str(fake_home / ".codex"))
+
+    ws = tmp_path / "workspace"
+    ws.mkdir()
+
+    rep = install_skills(
+        "auto",
+        home_dir=fake_home,
+        workspace_dir=ws,
+        write_workspace_mcp=True,
+    )
+    assert rep["ok"] is True
+    platforms = {item["platform"]: Path(item["path"]) for item in rep["installed"]}
+    assert set(platforms) == {"antigravity-skill", "universal-agents", "claude-code", "codex"}
+    for dst in platforms.values():
+        assert (dst / "SKILL.md").is_file()
+        assert (dst / "agents" / "openai.yaml").is_file()
+        assert (dst / "references" / "setup-and-mcp.md").is_file()
+        assert (dst / "assets" / "logo.svg").is_file()
+
+    mcp_cfg = json.loads((ws / ".mcp.json").read_text(encoding="utf-8"))
+    assert mcp_cfg["mcpServers"]["freehand-harness2"]["args"] == ["mcp"]
+
+    # Antigravity plugin bundle target
+    plug_rep = install_skills("antigravity-plugin", home_dir=fake_home)
+    plug_dir = Path(plug_rep["installed"][0]["path"])
+    manifest = json.loads((plug_dir / "plugin.json").read_text(encoding="utf-8"))
+    allowed_keys = {
+        "name",
+        "displayName",
+        "version",
+        "description",
+        "logo",
+        "suggestedPrompts",
+        "author",
+        "homepage",
+        "repository",
+        "disabled",
+    }
+    assert set(manifest) <= allowed_keys
+    assert (plug_dir / "skills" / "freehand-harness2" / "SKILL.md").is_file()
+    assert (plug_dir / "assets" / "logo.svg").is_file()
+
+    # Repo-root publishing manifests (Antigravity + Claude Code + Codex)
+    assert (PACKAGE_ROOT / "plugin.json").is_file()
+    assert (PACKAGE_ROOT / ".claude-plugin" / "plugin.json").is_file()
+    assert (PACKAGE_ROOT / ".claude-plugin" / "marketplace.json").is_file()
+    openai_yaml = (PACKAGE_ROOT / "skills" / "freehand-harness2" / "agents" / "openai.yaml").read_text(
+        encoding="utf-8"
+    )
+    assert "$freehand-harness2" in openai_yaml
+
+
+def test_mcp_server_and_compact_dispatch(tmp_path: Path) -> None:
+    import io
+
+    from fh2.mcp_server import FH2MCPServer, _read_mcp_frame, _write_mcp_frame
+
+    state_dir = tmp_path / ".fh2"
+    repo_dir = tmp_path / "mcp_repo"
+    repo_dir.mkdir()
+    subprocess.run(["git", "init", "-q"], cwd=str(repo_dir), check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=str(repo_dir), check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=str(repo_dir), check=True)
+    (repo_dir / "app.py").write_text("def add(a: int, b: int) -> int:\n    return 0\n", encoding="utf-8")
+    subprocess.run(["git", "add", "app.py"], cwd=str(repo_dir), check=True)
+    subprocess.run(["git", "commit", "-qm", "init"], cwd=str(repo_dir), check=True)
+
+    srv = FH2MCPServer(
+        state_dir=state_dir,
+        worker_backend=_DeterministicStudioWorkerBackend(),
+    )
+
+    init_resp = srv.handle_request(
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05"}}
+    )
+    assert init_resp is not None
+    assert init_resp["result"]["serverInfo"]["name"] == "freehand-harness2"
+
+    # Notifications return None
+    assert srv.handle_request({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
+
+    list_resp = srv.handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert list_resp is not None
+    tool_names = {t["name"] for t in list_resp["result"]["tools"]}
+    assert tool_names == {"fh2_doctor", "fh2_connect", "fh2_dispatch", "fh2_vote"}
+
+    call_resp = srv.handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "fh2_dispatch",
+                "arguments": {
+                    "title": "Implement add(a, b)",
+                    "instruction": "Implement add(a, b) in app.py returning a + b",
+                    "workdir": str(repo_dir),
+                    "target_files": ["app.py"],
+                    "verify_cmd": "python3 -c 'import app; assert app.add(4, 5) == 9'",
+                },
+            },
+        }
+    )
+    assert call_resp is not None
+    assert call_resp["result"]["isError"] is False
+    raw_txt = call_resp["result"]["content"][0]["text"]
+    assert len(raw_txt) < 1800  # compact ~250-token digest!
+    digest = json.loads(raw_txt)
+    assert digest["ok"] is True
+    assert digest["verified"] is True
+    assert "app.py" in digest["modified_files"]
+    assert "app.py" in digest["git_diff_stat"]
+    assert Path(digest["trajectory_file"]).is_file()
+
+    # Verify both newline and Content-Length wire framing round-trip cleanly
+    for mode in ("newline", "framed"):
+        buf = io.BytesIO()
+        _write_mcp_frame(buf, {"jsonrpc": "2.0", "id": 9, "method": "ping"}, mode)
+        buf.seek(0)
+        parsed, detected_mode = _read_mcp_frame(buf)
+        assert detected_mode == mode
+        assert parsed == {"jsonrpc": "2.0", "id": 9, "method": "ping"}
 
 
 def test_web_studio_static_security_quorum_and_live_sse(tmp_path: Path) -> None:
