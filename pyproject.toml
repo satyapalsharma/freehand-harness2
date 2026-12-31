@@ -33,6 +33,11 @@ classifiers = [
 ]
 dependencies = []
 
+[project.urls]
+Homepage = "https://github.com/satyapalsharma/freehand-harness2"
+Repository = "https://github.com/satyapalsharma/freehand-harness2"
+Issues = "https://github.com/satyapalsharma/freehand-harness2/issues"
+
 [project.scripts]
 fh2 = "fh2.cli:main"
 

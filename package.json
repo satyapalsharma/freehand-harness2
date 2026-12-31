@@ -1,0 +1,45 @@
+{
+  "name": "freehand-harness2",
+  "version": "1.1.0",
+  "description": "Dual-Harness Coding Agent, Localhost Web Studio (fh2 ui), Universal Agent Skill & MCP Server: Frontier FreeHand Orchestrator + Local LFM3 Watchdog + Qwen4-35B-A3B on Google Harness²",
+  "type": "module",
+  "license": "MIT",
+  "author": "Satyapal Sharma",
+  "homepage": "https://github.com/satyapalsharma/freehand-harness2#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/satyapalsharma/freehand-harness2.git"
+  },
+  "bugs": {
+    "url": "https://github.com/satyapalsharma/freehand-harness2/issues"
+  },
+  "bin": {
+    "freehand-harness2": "./bin/fh2.mjs",
+    "fh2": "./bin/fh2.mjs"
+  },
+  "files": [
+    "bin/",
+    "fh2/",
+    "skills/",
+    "assets/",
+    "plugin.json",
+    ".claude-plugin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "ai-coding-agent",
+    "freehand",
+    "harness2",
+    "qwen",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "mcp",
+    "agent-skills",
+    "swe-bench"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

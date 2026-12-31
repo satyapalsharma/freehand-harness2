@@ -30,9 +30,11 @@ venv/
 .env
 .env.*
 
-# OS metadata
+# OS & Node metadata
 .DS_Store
 Thumbs.db
+node_modules/
+*.tgz
 
 # Benchmark run workspaces & cloned testbeds (keep runner scripts & verified summary JSONLs)
 benchmarks/*/

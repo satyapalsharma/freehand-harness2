@@ -75,23 +75,25 @@ Evaluated inside isolated **Podman** Linux containers across **100 real-world `S
 
 Requires **Python 3.11+** and **Git**. `fh2` has **zero external pip runtime dependencies** (Google Research `Harness²` core is bundled cleanly under `fh2/_vendor/harness2`).
 
-### Option 1: Install Globally as a CLI Tool (`uv` or `pipx` — Recommended)
+### Option 1: Zero-Install via `npx` (npm) or Global CLI (`uv` / `pipx`)
 
 ```bash
-# Using uv
+# Install globally from GitHub with uv (recommended):
+uv tool install git+https://github.com/satyapalsharma/freehand-harness2.git
+
+# Or run directly via npx once published to npm (zero pip/venv setup needed):
+npx -y freehand-harness2 ui
+npx -y freehand-harness2 install-skill
+
+# Or from a local checkout:
 uv tool install .
-
-# Or directly from GitHub once pushed:
-# uv tool install git+https://github.com/<your-username>/freehand-harness2.git
-
-# Or using pipx
 pipx install .
 ```
 
 ### Option 2: Standard Virtual Environment (`pip`)
 
 ```bash
-git clone https://github.com/<your-username>/freehand-harness2.git
+git clone https://github.com/satyapalsharma/freehand-harness2.git
 cd freehand-harness2
 python3 -m venv .venv
 source .venv/bin/activate
@@ -193,13 +195,13 @@ Because this repository includes root [`skills/freehand-harness2/SKILL.md`](skil
 
 - **Universal `skills` CLI (Antigravity, Claude Code, Codex, Cursor)**:
   ```bash
-  npx skills add <your-username>/freehand-harness2
+  npx skills add satyapalsharma/freehand-harness2
   ```
 - **OpenAI Codex (`$freehand-harness2`)**:
-  Ask Codex: *"Install the `skills/freehand-harness2` skill from `<your-username>/freehand-harness2`"* (or invoke `$freehand-harness2` once installed).
+  Ask Codex: *"Install the `skills/freehand-harness2` skill from `satyapalsharma/freehand-harness2`"* (or invoke `$freehand-harness2` once installed).
 - **Anthropic Claude Code (`/plugin` & `/freehand-harness2`)**:
   ```text
-  /plugin marketplace add <your-username>/freehand-harness2
+  /plugin marketplace add satyapalsharma/freehand-harness2
   /plugin install freehand-harness2
   ```
 - **Google Antigravity Plugin**:
