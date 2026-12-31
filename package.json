@@ -25,7 +25,9 @@
     "plugin.json",
     ".claude-plugin/",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "!**/__pycache__/**",
+    "!**/*.pyc"
   ],
   "keywords": [
     "ai-coding-agent",
