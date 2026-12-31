@@ -1,0 +1,19 @@
+FROM docker.io/library/python:3.10-slim
+ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git build-essential libsqlite3-dev ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+RUN pip install --upgrade pip setuptools wheel && \
+    pip install \
+      pytest pytest-cov pluggy iniconfig attrs py hypothesis \
+      asgiref sqlparse pytz tzdata \
+      mpmath \
+      numpy==1.26.4 pandas==2.1.4 scipy==1.11.4 matplotlib==3.8.4 \
+      jinja2 werkzeug itsdangerous click blinker \
+      urllib3 charset-normalizer idna certifi \
+      astroid isort mccabe tomlkit dill platformdirs typing-extensions \
+      docutils alabaster babel imagesize packaging pygments snowballstemmer \
+      sphinxcontrib-applehelp sphinxcontrib-devhelp sphinxcontrib-htmlhelp \
+      sphinxcontrib-jsmath sphinxcontrib-qthelp sphinxcontrib-serializinghtml \
+      flit-core
+WORKDIR /testbed

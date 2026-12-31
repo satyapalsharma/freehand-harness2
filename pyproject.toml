@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "freehand-harness2"
+version = "1.0.0"
+description = "Dual-Harness Coding System & Localhost Web Studio: Frontier FreeHand Orchestrator + Local LFM3-1.7B Watchdog + Qwen4-35B-A3B on Google Harness² with >3-Vote Quorum Evolution"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.11"
+keywords = [
+  "ai-coding-agent",
+  "dual-harness",
+  "freehand",
+  "harness2",
+  "qwen",
+  "swe-bench",
+  "local-llm",
+]
+classifiers = [
+  "Development Status :: 5 - Production/Stable",
+  "Environment :: Console",
+  "Environment :: Web Environment",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Code Generators",
+]
+dependencies = []
+
+[project.scripts]
+fh2 = "fh2.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["fh2*"]
+
+[tool.setuptools.package-data]
+"fh2" = [
+  "web/static/*",
+  "web/static/**/*",
+  "_vendor/harness2/LICENSE",
+]

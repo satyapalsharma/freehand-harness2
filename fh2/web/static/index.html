@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("fh2-color-scheme") ?? "light dark";
+    } catch {}
+  </script>
+  <title>fh2 Studio — FreeHand × Harness²</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">fh²</span>
+      <div>
+        <div class="brand-title">FreeHand × Harness² <span id="app-version" class="badge badge-neutral">v1.0.0</span></div>
+        <div class="brand-sub">Frontier FreeHand Orchestrator · Local LFM3 Watchdog · Qwen4-35B-A3B on Harness²</div>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <div class="health-pills" aria-label="Runtime status">
+        <span id="pill-harness" class="status-pill" title="Active Harness² version">Harness² v0</span>
+        <span id="pill-qwen" class="status-pill" title="Qwen4 Coding Worker">Qwen4: ready</span>
+        <span id="pill-frontier" class="status-pill" title="Frontier Orchestrator mode">Frontier: auto</span>
+      </div>
+      <button type="button" id="btn-open-launch-guide" class="btn btn-secondary">
+        Launch Guide
+      </button>
+      <button type="button" id="btn-quick-theme" class="btn btn-ghost" aria-label="Toggle light or dark color scheme" title="Toggle light / dark scheme">
+        Theme
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="tabs-shell">
+      <div class="tablist scroller" role="tablist" aria-label="fh2 Studio workspaces">
+        <button type="button" role="tab" id="tab-studio" aria-selected="true" tabindex="0">Run Studio</button>
+        <button type="button" role="tab" id="tab-setup" aria-selected="false" tabindex="-1">Connections &amp; Setup</button>
+        <button type="button" role="tab" id="tab-harness" aria-selected="false" tabindex="-1">Harness² &amp; Quorum</button>
+        <button type="button" role="tab" id="tab-benchmarks" aria-selected="false" tabindex="-1">Sessions &amp; Benchmarks</button>
+      </div>
+
+      <!-- TAB 1: RUN STUDIO -->
+      <div role="tabpanel" id="panel-studio" aria-labelledby="tab-studio">
+        <div class="panel-inner studio-grid">
+          <section class="card composer-card" aria-labelledby="composer-heading">
+            <div class="card-header">
+              <h2 id="composer-heading">Dispatch Coding Task</h2>
+              <span class="muted-small">Zero Gatekeeper / Localhost SSE</span>
+            </div>
+
+            <form id="run-form" class="stack-form">
+              <label class="field">
+                <span class="field-label">Workspace Directory (<code>--workdir</code>)</span>
+                <div class="input-row">
+                  <input type="text" id="run-workdir" name="workdir" placeholder="/path/to/your/repo" required>
+                  <button type="button" id="btn-refresh-diff" class="btn btn-secondary" title="Inspect current git diff">Diff</button>
+                </div>
+              </label>
+
+              <div class="two-col">
+                <label class="field">
+                  <span class="field-label">Orchestrator Mode</span>
+                  <select id="run-provider" name="provider">
+                    <option value="auto">Auto (Frontier Key or $0 Solo)</option>
+                    <option value="solo">Solo Qwen4 ($0 Local Mode)</option>
+                    <option value="gemini">Google Gemini (FreeHand v5)</option>
+                    <option value="openai">OpenAI (FreeHand v5)</option>
+                    <option value="openrouter">OpenRouter (FreeHand v5)</option>
+                    <option value="custom">Custom OpenAI-Compat API</option>
+                    <option value="carbon-bridge">Carbon File-Queue Bridge</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Engine</span>
+                  <select id="run-engine" name="engine">
+                    <option value="freehand-v5">FreeHand v5 + LFM3 Watchdog</option>
+                    <option value="graph">Andorra Typed Graph (v4)</option>
+                  </select>
+                </label>
+              </div>
+
+              <label class="field">
+                <span class="field-label">Coding Task Specification</span>
+                <textarea id="run-task" name="task" rows="6" placeholder="Describe the bug to fix, feature to build, or refactoring to apply..." required></textarea>
+              </label>
+
+              <div class="preset-chips" aria-label="Example prompt templates">
+                <span class="muted-small">Templates:</span>
+                <button type="button" class="chip" data-template="bugfix">Fix failing pytest</button>
+                <button type="button" class="chip" data-template="feature">Add CLI feature + tests</button>
+                <button type="button" class="chip" data-template="audit">Edge-case audit &amp; fix</button>
+              </div>
+
+              <div class="three-col">
+                <label class="field">
+                  <span class="field-label">Verify Command</span>
+                  <input type="text" id="run-verify" name="verify_cmd" placeholder="pytest -q">
+                </label>
+                <label class="field">
+                  <span class="field-label">Difficulty</span>
+                  <select id="run-difficulty" name="difficulty">
+                    <option value="easy">Easy</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="hard">Hard</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span class="field-label">Max Turns</span>
+                  <input type="number" id="run-max-turns" name="max_turns" min="2" max="40" value="12">
+                </label>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" id="btn-start-run" class="btn btn-primary">Run Task</button>
+                <button type="button" id="btn-cancel-run" class="btn btn-danger" disabled>Stop Run</button>
+              </div>
+              <div id="run-form-feedback" class="inline-feedback" role="status" aria-live="polite"></div>
+            </form>
+
+            <div class="recent-runs-box">
+              <div class="section-subhead">
+                <h3>Active &amp; Recent Runs</h3>
+                <button type="button" id="btn-reload-runs" class="btn btn-ghost btn-xs">Refresh</button>
+              </div>
+              <ul id="recent-runs-list" class="runs-list">
+                <li class="empty-note">No runs started in this session yet.</li>
+              </ul>
+            </div>
+          </section>
+
+          <div class="studio-right">
+            <section class="meter-strip" aria-label="3-Tier Token and Frontier Savings Meter">
+              <div class="kpi-card kpi-accent">
+                <div class="kpi-label">Frontier Tokens Saved</div>
+                <div id="meter-saved" class="kpi-value">100.0%</div>
+                <div id="meter-status" class="kpi-sub">Idle · Ready</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Frontier (FreeHand)</div>
+                <div id="meter-frontier" class="kpi-value">0</div>
+                <div class="kpi-sub">Orchestrator tokens</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">Local Qwen4-35B-A3B</div>
+                <div id="meter-qwen" class="kpi-value">0</div>
+                <div class="kpi-sub">Harness² worker tokens</div>
+              </div>
+              <div class="kpi-card">
+                <div class="kpi-label">LFM3 Watchdog ($0)</div>
+                <div id="meter-watchdog" class="kpi-value">0 wakes</div>
+                <div id="meter-chunks" class="kpi-sub">0 chunks · 0.0s</div>
+              </div>
+            </section>
+
+            <section class="card stream-card" aria-labelledby="stream-heading">
+              <div class="card-header">
+                <h2 id="stream-heading">Live Dual-Harness Execution Stream</h2>
+                <div class="header-controls">
+                  <span id="stream-run-badge" class="badge badge-neutral">No active run</span>
+                  <button type="button" id="btn-clear-stream" class="btn btn-ghost btn-xs">Clear</button>
+                </div>
+              </div>
+              <div id="event-stream" class="event-stream" role="log" aria-live="polite">
+                <div class="stream-placeholder">
+                  Select a workspace and click <strong>Run Task</strong> to stream live FreeHand orchestration,
+                  local <code>LFM3-1.7B</code> drift checks, and <code>Qwen4-35B-A3B</code> tool calls here.
+                </div>
+              </div>
+            </section>
+
+            <section class="card diff-card" aria-labelledby="diff-heading">
+              <div class="card-header">
+                <h2 id="diff-heading">Workspace Git Diff &amp; Status</h2>
+                <span id="diff-stat-badge" class="muted-small">Clean working tree</span>
+              </div>
+              <pre id="diff-viewer" class="code-viewer diff-viewer">No uncommitted diff in current workspace.</pre>
+            </section>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: CONNECTIONS & SETUP -->
+      <div role="tabpanel" id="panel-setup" aria-labelledby="tab-setup" hidden="until-found">
+        <div class="panel-inner">
+          <form id="config-form" class="setup-grid">
+            <section class="card">
+              <div class="card-header">
+                <h2>1. Qwen4-35B-A3B Worker (<code>Harness²</code>)</h2>
+                <button type="button" class="btn btn-secondary btn-xs" data-probe="qwen">Test Worker</button>
+              </div>
+              <p class="card-desc">
+                Connects to local <code>llama-server</code>, Ollama, vLLM, or a Google Colab T4/L4 Cloudflare / SSH tunnel.
+              </p>
+              <label class="field">
+                <span class="field-label">Worker API Base URL</span>
+                <input type="url" id="cfg-qwen-base" placeholder="http://127.0.0.1:18080/v1" required>
+              </label>
+              <div class="two-col">
+                <label class="field">
+                  <span class="field-label">Model ID</span>
+                  <input type="text" id="cfg-qwen-model" placeholder="qwen4-35b-a3b" required>
+                </label>
+                <label class="field">
+                  <span class="field-label">Default Reasoning</span>
+                  <select id="cfg-qwen-effort">
+                    <option value="off">Off (fastest)</option>
+                    <option value="low" selected>Low (balanced)</option>
+                    <option value="high">High (deep thinking)</option>
+                  </select>
+                </label>
+              </div>
+              <label class="field">
+                <span class="field-label">Bearer API Key (optional)</span>
+                <input type="password" id="cfg-qwen-key" autocomplete="off" placeholder="Leave blank to keep current (or 'none')">
+                <span id="cfg-qwen-key-hint" class="field-hint"></span>
+              </label>
+              <div id="probe-qwen-result" class="probe-box" role="status"></div>
+            </section>
+
+            <section class="card">
+              <div class="card-header">
+                <h2>2. Frontier FreeHand Orchestrator</h2>
+                <button type="button" class="btn btn-secondary btn-xs" data-probe="frontier">Test Frontier</button>
+              </div>
+              <p class="card-desc">
+                Runs Microsoft FreeHand's ~170-word minimal loop. Sleeps at 0 tokens while Qwen4 works; wakes only on drift or sign-off.
+              </p>
+              <label class="field">
+                <span class="field-label">Default Provider</span>
+                <select id="cfg-frontier-provider">
+                  <option value="auto">Auto (Env Key or $0 Solo Qwen4)</option>
+                  <option value="solo">Solo Qwen4 ($0 Local / No Key Needed)</option>
+                  <option value="gemini">Google Gemini (OpenAI-Compat)</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="openrouter">OpenRouter</option>
+                  <option value="custom">Custom OpenAI-Compatible Endpoint</option>
+                  <option value="carbon-bridge">Antigravity Carbon File-Queue Bridge</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Frontier API Base URL</span>
+                <input type="text" id="cfg-frontier-base" placeholder="https://generativelanguage.googleapis.com/v1beta/openai">
+              </label>
+              <div class="two-col">
+                <label class="field">
+                  <span class="field-label">Frontier Model ID</span>
+                  <input type="text" id="cfg-frontier-model" placeholder="gemini-2.5-pro">
+                </label>
+                <label class="field">
+                  <span class="field-label">API Key Env Var</span>
+                  <input type="text" id="cfg-frontier-env" placeholder="GEMINI_API_KEY">
+                </label>
+              </div>
+              <label class="field">
+                <span class="field-label">Local API Key Override (saved <code>0600</code> in <code>.fh2/</code>, never committed)</span>
+                <input type="password" id="cfg-frontier-key" autocomplete="off" placeholder="Optional: paste key or use environment variable">
+                <span id="cfg-frontier-key-hint" class="field-hint"></span>
+              </label>
+              <div id="probe-frontier-result" class="probe-box" role="status"></div>
+            </section>
+
+            <section class="card">
+              <div class="card-header">
+                <h2>3. LFM3-1.7B Watchdog &amp; Studio Preferences</h2>
+                <button type="button" class="btn btn-secondary btn-xs" data-probe="system1">Test Watchdog</button>
+              </div>
+              <p class="card-desc">
+                Optional local single-forward-pass <code>LFM3-1.7B</code> drift watchdog ($0). Falls back automatically to built-in <code>&lt;1ms</code> heuristics if offline.
+              </p>
+              <div class="two-col">
+                <label class="field">
+                  <span class="field-label">LFM3 Watchdog URL</span>
+                  <input type="text" id="cfg-s1-url" placeholder="http://127.0.0.1:18081/v1">
+                </label>
+                <label class="field">
+                  <span class="field-label">Watchdog Model ID</span>
+                  <input type="text" id="cfg-s1-model" placeholder="lfm3-1.7b">
+                </label>
+              </div>
+              <div class="two-col">
+                <label class="field">
+                  <span class="field-label">Default Workspace Path</span>
+                  <input type="text" id="cfg-default-workdir" placeholder="/path/to/workspace">
+                </label>
+                <label class="field">
+                  <span class="field-label">Color Scheme Preference</span>
+                  <select id="cfg-theme-select">
+                    <option value="system">System Default</option>
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                  </select>
+                </label>
+              </div>
+              <div id="probe-system1-result" class="probe-box" role="status"></div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">Save All Settings</button>
+                <button type="button" id="btn-probe-all" class="btn btn-secondary">Probe All Endpoints</button>
+              </div>
+              <div id="cfg-save-feedback" class="inline-feedback" role="status" aria-live="polite"></div>
+            </section>
+          </form>
+        </div>
+      </div>
+
+      <!-- TAB 3: HARNESS² & QUORUM -->
+      <div role="tabpanel" id="panel-harness" aria-labelledby="tab-harness" hidden="until-found">
+        <div class="panel-inner stack-gap">
+          <div class="harness-summary-bar card">
+            <div>
+              <strong>Active Harness² Tree:</strong>
+              <span id="h2-version-badge" class="badge badge-accent">v0</span>
+              <span id="h2-dir-label" class="muted-small"></span>
+            </div>
+            <div class="muted-small">
+              Always-On Prompt Budget: <strong id="h2-budget-used">0</strong> / 18,000 chars ·
+              Quorum Rule: <strong>&gt; 3 votes (4+)</strong> triggers Propose-Probe-Compose
+            </div>
+          </div>
+
+          <div class="harness-grid">
+            <section class="card" aria-labelledby="h2-files-heading">
+              <div class="card-header">
+                <h2 id="h2-files-heading">Active <code>c1..c8</code> Surface Inspector</h2>
+                <select id="h2-file-select" aria-label="Select Harness² component file"></select>
+              </div>
+              <pre id="h2-file-viewer" class="code-viewer">Loading active Harness² component tree...</pre>
+            </section>
+
+            <section class="card" aria-labelledby="vote-heading">
+              <div class="card-header">
+                <h2 id="vote-heading">Cast Frontier Quorum Vote</h2>
+                <span class="badge badge-neutral">4th vote auto-evolves</span>
+              </div>
+              <p class="card-desc">
+                Propose an upgrade to Qwen4's active <code>Harness²</code> tree. Similar proposals are semantically bucketed; reaching 4 votes runs Google <code>Harness²</code> probe verification before promoting to <code>v{N+1}</code>.
+              </p>
+              <form id="vote-form" class="stack-form">
+                <div class="two-col">
+                  <label class="field">
+                    <span class="field-label">Component (<code>c1..c8</code>)</span>
+                    <select id="vote-component" required>
+                      <option value="guardrails">c2 · guardrails.md</option>
+                      <option value="system_prompt">c1 · systemprompt.md</option>
+                      <option value="memory">c3 · LongTermMEMORY.md</option>
+                      <option value="tool_guidance">c4 · tool_guidance.md</option>
+                      <option value="skills">c6 · skills/&lt;name&gt;/SKILL.md</option>
+                      <option value="scripts">c7 · scripts/&lt;name&gt;.py</option>
+                      <option value="subagents">c5 · sub_agents/&lt;name&gt;/AGENT.md</option>
+                      <option value="hooks">c8 · hooks.json</option>
+                    </select>
+                  </label>
+                  <label class="field">
+                    <span class="field-label">Feature Key (snake_case)</span>
+                    <input type="text" id="vote-feature" placeholder="enforce_minimal_diff_check" required>
+                  </label>
+                </div>
+                <label class="field">
+                  <span class="field-label">Concrete Harness Proposal</span>
+                  <textarea id="vote-proposal" rows="4" placeholder="Specify the exact guardrail, skill workflow, or hook behavior to synthesize into Qwen4's harness..." required></textarea>
+                </label>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary">Cast Vote</button>
+                </div>
+                <div id="vote-feedback" class="inline-feedback" role="status" aria-live="polite"></div>
+              </form>
+            </section>
+          </div>
+
+          <section class="card" aria-labelledby="quorum-table-caption">
+            <div tabindex="0" role="region" aria-labelledby="quorum-table-caption" class="table-wrapper">
+              <table id="quorum-buckets-table" class="data-table">
+                <caption id="quorum-table-caption">Quorum Vote Ledger &amp; Promoted Harness² Versions</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Bucket Key</th>
+                    <th scope="col">Component</th>
+                    <th scope="col">Votes</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Promoted Version</th>
+                  </tr>
+                </thead>
+                <tbody id="quorum-buckets-tbody">
+                  <tr>
+                    <th scope="row">No votes recorded yet</th>
+                    <td>—</td>
+                    <td>0 / 4</td>
+                    <td>—</td>
+                    <td>—</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- TAB 4: SESSIONS & BENCHMARKS -->
+      <div role="tabpanel" id="panel-benchmarks" aria-labelledby="tab-benchmarks" hidden="until-found">
+        <div class="panel-inner stack-gap">
+          <section class="meter-strip" aria-label="Verified Benchmark Highlights">
+            <div class="kpi-card kpi-accent">
+              <div class="kpi-label">100-Repo SWE-bench Verified</div>
+              <div id="bm-swe100" class="kpi-value">71.0% RAW · 74.0% Clean</div>
+              <div class="kpi-sub">71/100 raw · 74/100 clean-env · 0 empty patches</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Unseen-50 Holdout (v5.2)</div>
+              <div id="bm-unseen50" class="kpi-value">72.0% RAW · 78.0% Clean</div>
+              <div class="kpi-sub">60.0% Hard solved · 191.4s median wall</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Terminal-Bench 50</div>
+              <div id="bm-tb50" class="kpi-value">94.0%</div>
+              <div class="kpi-sub">+22.0 pp over v1 baseline (72.0%)</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-label">Frontier Tokens Saved</div>
+              <div id="bm-saved" class="kpi-value">85.71%</div>
+              <div class="kpi-sub">Passive LFM3 Watchdog + Qwen4</div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div tabindex="0" role="region" aria-labelledby="progression-table-caption" class="table-wrapper">
+              <table id="progression-table" class="data-table">
+                <caption id="progression-table-caption">Dual-Harness Architecture Progression (v1.0 → v5.2)</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Version</th>
+                    <th scope="col">Benchmark Suite</th>
+                    <th scope="col">Architecture Upgrade</th>
+                    <th scope="col">Pass Rate</th>
+                    <th scope="col">Frontier Saved</th>
+                  </tr>
+                </thead>
+                <tbody id="progression-tbody"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <section class="card" aria-labelledby="sessions-heading">
+            <div class="card-header">
+              <h2 id="sessions-heading">Saved FreeHand Sessions (<code>.fh2/freehand_sessions/</code>)</h2>
+              <button type="button" id="btn-refresh-sessions" class="btn btn-secondary btn-xs">Refresh Sessions</button>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="sessions-table-caption" class="table-wrapper">
+              <table id="sessions-table" class="data-table">
+                <caption id="sessions-table-caption" class="sr-only">Saved FreeHand session transcripts and token meters</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Session ID</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Chunks</th>
+                    <th scope="col">Frontier Saved</th>
+                    <th scope="col">Summary</th>
+                    <th scope="col">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody id="sessions-tbody">
+                  <tr>
+                    <th scope="row">Loading sessions...</th>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>—</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- MODAL 1: QUICK LAUNCH GUIDE (native <dialog closedby="any">, no role/aria-modal) -->
+  <dialog id="launch-guide-dialog" closedby="any" aria-labelledby="launch-guide-title">
+    <div class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="launch-guide-title">Local &amp; Google Colab Model Launch Guide</h1>
+        <form method="dialog">
+          <button type="submit" class="btn btn-ghost btn-xs" autofocus>Close</button>
+        </form>
+      </div>
+      <p class="card-desc">
+        Run <code>Qwen4-35B-A3B</code> locally on Apple Silicon / NVIDIA GPUs or on a free/pro Google Colab T4/L4 GPU, plus optional local <code>LFM3-1.7B</code> ($0 drift watchdog).
+      </p>
+      <div class="guide-block">
+        <h2>Option A — Local <code>llama-server</code> (Mac Metal / Linux CUDA)</h2>
+        <pre class="code-viewer"># 1. Start Qwen4-35B-A3B Coding Worker on port 18080
+llama-server -hf bartowski/Qwen4-35B-A3B-GGUF:IQ4_XS \
+  --host 127.0.0.1 --port 18080 -c 24576 -fa on --jinja
+
+# 2. (Optional) Start LFM3-1.7B Drift Watchdog on port 18081
+llama-server -m /path/to/lfm3-1.7b-q4_k_m.gguf \
+  --host 127.0.0.1 --port 18081 -c 4096</pre>
+      </div>
+      <div class="guide-block">
+        <h2>Option B — 1-Click Google Colab T4 / L4 + Cloudflare Tunnel</h2>
+        <pre class="code-viewer"># Auto-launches Qwen4-35B-A3B on Colab &amp; wires `.fh2/tunnel.json`:
+python3 colab/one_click_mac_launch.py
+
+# Or connect manually to any OpenAI-compatible server / Ollama:
+fh2 connect --api-base http://127.0.0.1:18080/v1 --model qwen4-35b-a3b</pre>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL 2: SESSION TRANSCRIPT INSPECTOR -->
+  <dialog id="session-dialog" closedby="any" aria-labelledby="session-dialog-title">
+    <div class="dialog-body">
+      <div class="dialog-header">
+        <h1 id="session-dialog-title">FreeHand Session Inspector</h1>
+        <form method="dialog">
+          <button type="submit" class="btn btn-ghost btn-xs" autofocus>Close</button>
+        </form>
+      </div>
+      <div id="session-dialog-meta" class="muted-small"></div>
+      <pre id="session-dialog-content" class="code-viewer dialog-pre">Select a session to view its self-editable transcript.json.</pre>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

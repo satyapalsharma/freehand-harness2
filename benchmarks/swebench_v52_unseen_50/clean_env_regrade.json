@@ -1,0 +1,23 @@
+{
+  "pylint-dev__pylint-4604": {
+    "rc": 2,
+    "f2p_ok": false,
+    "p2p_ok": false
+  },
+  "pylint-dev__pylint-4661": {
+    "rc": 0,
+    "f2p_ok": true,
+    "p2p_ok": true
+  },
+  "pylint-dev__pylint-4551": {
+    "rc": 1,
+    "f2p_ok": false,
+    "p2p_ok": false
+  },
+  "sympy__sympy-20801": {
+    "rc": 0,
+    "f2p_ok": true,
+    "p2p_ok": true
+  },
+  "django__django-14539_base_strip_tags_fails": true
+}

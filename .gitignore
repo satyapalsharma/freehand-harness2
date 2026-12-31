@@ -1,0 +1,46 @@
+# Local fh2 runtime state, active harness DB, sessions, and API credentials
+.fh2/
+.fh2_harness/
+
+# External dev vendor checkouts (core Harness² is bundled in fh2/_vendor/harness2)
+vendor/
+
+# Python bytecode, build artifacts, and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Model weights, databases, and environment secrets
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Benchmark run workspaces & cloned testbeds (keep runner scripts & verified summary JSONLs)
+benchmarks/*/
+benchmarks/*.json
+!benchmarks/swebench_v51_freehand_35_50/
+benchmarks/swebench_v51_freehand_35_50/*
+!benchmarks/swebench_v51_freehand_35_50/results.jsonl
+!benchmarks/swebench_v52_unseen_50/
+benchmarks/swebench_v52_unseen_50/*
+!benchmarks/swebench_v52_unseen_50/results.jsonl
+!benchmarks/swebench_v52_unseen_50/clean_env_regrade.json
