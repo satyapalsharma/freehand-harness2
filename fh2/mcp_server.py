@@ -45,6 +45,7 @@ def execute_compact_dispatch(
     reasoning_effort: str = "",
     require_verify_run: bool = True,
     archive: bool = True,
+    modulator_enabled: bool = True,
     worker_backend: ChatBackend | None = None,
 ) -> dict[str, Any]:
     """Run an atomic coding chunk on Qwen4-35B-A3B (`Harness²`) and return a lean ~250-token digest.
@@ -95,6 +96,7 @@ def execute_compact_dispatch(
         fix_high_turns=prof.fix_high_turns,
         min_reasoning_effort=prof.min_reasoning_effort,
         system_one=sys1,
+        modulator_enabled=modulator_enabled,
     )
     if archive and wd.is_dir():
         store.archive_chunk(chunk, wd)
@@ -137,6 +139,8 @@ def execute_compact_dispatch(
         "git_diff_stat": diff_stat,
         "error": res.error,
         "harness_version": f"v{store.current_version()}",
+        "detected_stacks": (res.modulator_summary or {}).get("detected_stacks", []),
+        "modulator_events": (res.modulator_summary or {}).get("events", []),
         "trajectory_file": str(traj_file),
     }
 
@@ -237,6 +241,24 @@ MCP_TOOLS_SCHEMA: list[dict[str, Any]] = [
                 "chunk_id": {"type": "string", "description": "Optional chunk_id that exposed this harness issue."},
             },
             "required": ["component", "feature", "proposal"],
+        },
+    },
+    {
+        "name": "fh2_witness",
+        "description": (
+            "Run an isolated Adversarial Witness Check on uncommitted workspace changes inside a "
+            "disposable temporary copy. Replays any breaking probe in a second untouched copy and "
+            "reports `reproduced_failure: true` ONLY for genuinely reproduced bugs."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "workdir": {"type": "string", "description": "Workspace directory path."},
+                "task": {"type": "string", "description": "Task specification / guarantees to probe."},
+                "verify_cmd": {"type": "string", "description": "Optional baseline test command."},
+                "allow_clean_tree": {"type": "boolean", "description": "Run even when git diff is empty."},
+            },
+            "required": ["workdir", "task"],
         },
     },
 ]
@@ -351,6 +373,27 @@ class FH2MCPServer:
                 auto_evolve=True,
             )
             return outcome.to_dict(), False
+
+        if name == "fh2_witness":
+            from .witness import run_witness_check
+
+            w_backend = self.worker_backend
+            if w_backend is None:
+                scfg = StudioConfig.load(self.state_dir)
+                tcfg = scfg.to_tunnel_config()
+                try:
+                    tcfg = TunnelConfig.load(self.state_dir)
+                except FileNotFoundError:
+                    pass
+                w_backend = OpenAICompatibleQwenBackend(tcfg)
+            wres = run_witness_check(
+                workdir=str(args.get("workdir") or "."),
+                task=str(args["task"]),
+                witness_backend=w_backend,
+                verify_cmd=str(args.get("verify_cmd") or ""),
+                allow_clean_tree=bool(args.get("allow_clean_tree", False)),
+            )
+            return wres.to_dict(), not wres.ok
 
         return {"ok": False, "error": f"Unknown tool: {name}"}, True
 

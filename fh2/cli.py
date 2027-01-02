@@ -243,6 +243,15 @@ def _format_live_event(ev: dict[str, Any]) -> str | None:
     if et == "worker_verify":
         v_tag = "PASS" if ev.get("verified") else f"FAIL (rc={ev.get('exit_code')})"
         return f"  [Verify] `{ev.get('verify_cmd')}` -> {v_tag}"
+    if et == "modulator_init":
+        return f"  [Modulator] Detected stacks: {', '.join(ev.get('stacks') or [])}"
+    if et == "modulator_finish_held":
+        return f"  [Modulator · Finish Held] {str((ev.get('refusals') or [''])[0])[:110]}"
+    if et == "witness_start":
+        return "  [Witness] Running adversarial probes in disposable workspace copy..."
+    if et == "witness_done":
+        wr = ev.get("result") or {}
+        return f"  [Witness] verdict={wr.get('verdict')} reproduced_failure={wr.get('reproduced_failure')}"
     if et == "vote_cast":
         out = ev.get("outcome") or {}
         return f"  [Quorum Vote] {out.get('bucket_key')}: {out.get('vote_count')}/{out.get('quorum_required')}"
@@ -327,6 +336,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         state_dir=state_dir,
         max_orchestrator_turns=args.max_turns,
         event_cb=_printer,
+        enable_witness=bool(args.witness),
+        modulator_enabled=not bool(args.no_modulator),
     )
     res = orch.run(
         task=task_text,
@@ -364,6 +375,7 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
             reasoning_effort="" if args.auto_route else args.reasoning_effort,
             require_verify_run=args.require_verify_run,
             archive=not args.no_archive,
+            modulator_enabled=not bool(args.no_modulator),
         )
         print(json.dumps(digest, indent=2))
         return 0 if digest.get("ok") else 1
@@ -415,6 +427,7 @@ def cmd_dispatch(args: argparse.Namespace) -> int:
         fix_high_turns=fix_high,
         min_reasoning_effort=min_eff,
         system_one=sys1,
+        modulator_enabled=not bool(args.no_modulator),
     )
     if not args.no_archive:
         store.archive_chunk(chunk, workdir)
@@ -428,6 +441,28 @@ def cmd_mcp(args: argparse.Namespace) -> int:
     from .mcp_server import run_mcp_stdio_server
 
     return run_mcp_stdio_server(state_dir=args.state_dir)
+
+
+def cmd_witness(args: argparse.Namespace) -> int:
+    from .witness import run_witness_check
+
+    scfg = StudioConfig.load(args.state_dir)
+    tcfg = scfg.to_tunnel_config()
+    try:
+        tcfg = TunnelConfig.load(args.state_dir)
+    except FileNotFoundError:
+        pass
+    backend = OpenAICompatibleQwenBackend(tcfg)
+    wres = run_witness_check(
+        workdir=Path(args.workdir).resolve(),
+        task=args.task,
+        witness_backend=backend,
+        verify_cmd=args.verify or "",
+        max_turns=args.max_turns,
+        allow_clean_tree=args.allow_clean,
+    )
+    print(json.dumps(wres.to_dict(), indent=2))
+    return 0 if wres.ok else 1
 
 
 def cmd_install_skill(args: argparse.Namespace) -> int:
@@ -666,8 +701,21 @@ def build_parser() -> argparse.ArgumentParser:
     c_run.add_argument("--difficulty", default="medium", choices=("easy", "medium", "hard"))
     c_run.add_argument("--category", default="general")
     c_run.add_argument("--max-turns", type=int, default=12)
+    c_run.add_argument("--witness", action="store_true", help="Run adversarial Witness Check in disposable copy before sign-off")
+    c_run.add_argument("--no-modulator", action="store_true", help="Disable Modulator runtime stack/checkpoint gates")
     c_run.add_argument("--json", action="store_true", help="Output structured JSON result only")
     c_run.set_defaults(func=cmd_run)
+
+    c_wit = sub.add_parser(
+        "witness",
+        help="Run standalone Adversarial Witness Check in a disposable workspace copy (exits 1 on reproduced bug)",
+    )
+    c_wit.add_argument("--workdir", default=".", help="Target Git repository / workspace")
+    c_wit.add_argument("--task", required=True, help="Task specification or requirements to probe against")
+    c_wit.add_argument("--verify", default="", help="Optional baseline test command")
+    c_wit.add_argument("--max-turns", type=int, default=5, help="Witness probe turns budget (default: 5)")
+    c_wit.add_argument("--allow-clean", action="store_true", help="Run witness even when git diff is empty")
+    c_wit.set_defaults(func=cmd_witness)
 
     c_doc = sub.add_parser("doctor", help="Check Python, Git, Harness² tree, and model endpoint health")
     c_doc.add_argument("--ping", action="store_true", help="Live-probe Qwen4 and LFM3 endpoints")
@@ -729,6 +777,7 @@ def build_parser() -> argparse.ArgumentParser:
     c_disp.add_argument("--category", default="general")
     c_disp.add_argument("--require-verify-run", action="store_true", help="Block stop until run_cmd verifies edits")
     c_disp.add_argument("--no-archive", action="store_true")
+    c_disp.add_argument("--no-modulator", action="store_true", help="Disable Modulator runtime stack/checkpoint gates")
     c_disp.add_argument(
         "--compact",
         action="store_true",

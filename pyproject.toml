@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "freehand-harness2"
-version = "1.1.0"
+version = "1.2.0"
 description = "Dual-Harness Coding System & Localhost Web Studio: Frontier FreeHand Orchestrator + Local LFM3-1.7B Watchdog + Qwen4-35B-A3B on Google Harness² with >3-Vote Quorum Evolution"
 readme = "README.md"
 license = {text = "MIT"}

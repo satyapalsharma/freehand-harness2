@@ -64,6 +64,7 @@ class RunRecord:
     difficulty: str
     category: str
     max_turns: int
+    enable_witness: bool = False
     status: str = "running"  # running | succeeded | failed | cancelled
     started_at: float = field(default_factory=time.time)
     finished_at: float | None = None
@@ -218,6 +219,7 @@ class StudioContext:
             difficulty=difficulty,
             category=category,
             max_turns=max_turns,
+            enable_witness=bool(payload.get("enable_witness", False)),
         )
         with self._lock:
             self._runs[run_id] = rec
@@ -307,6 +309,7 @@ class StudioContext:
                 max_orchestrator_turns=rec.max_turns,
                 event_cb=rec.append_event,
                 cancel_event=rec.cancel_event,
+                enable_witness=rec.enable_witness,
             )
             res = orch.run(
                 task=rec.task,

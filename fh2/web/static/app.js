@@ -331,6 +331,28 @@
         body: o.message || "",
       };
     }
+    if (t === "modulator_init" || t === "modulator_notice" || t === "modulator_finish_held") {
+      return {
+        tag: t === "modulator_finish_held" ? "MODULATOR · GATE" : "MODULATOR",
+        cls: t === "modulator_finish_held" ? "ev-tag-watchdog" : "ev-tag-worker",
+        title: t === "modulator_init" ? `Detected stacks: ${(ev.stacks || []).join(", ")}` : "Runtime rule triggered",
+        body: (ev.refusals || ev.notes || []).join("\n"),
+      };
+    }
+    if (t === "witness_start" || t === "witness_probe" || t === "witness_done" || t === "witness_replay") {
+      const wr = ev.result || {};
+      return {
+        tag: "WITNESS CHECK",
+        cls: wr.reproduced_failure ? "ev-tag-error" : "ev-tag-watchdog",
+        title:
+          t === "witness_start"
+            ? "Probing patch in disposable workspace copy"
+            : t === "witness_done"
+              ? `Verdict: ${wr.verdict} (reproduced=${Boolean(wr.reproduced_failure)})`
+              : `${ev.tool || "replay"} ${ev.repro_cmd || ""}`,
+        body: wr.rationale || ev.args_preview || "",
+      };
+    }
     if (t === "session_done") {
       const r = ev.result || {};
       return {
@@ -736,6 +758,7 @@
           verify_cmd: $("#run-verify").value.trim(),
           difficulty: $("#run-difficulty").value,
           max_turns: Number($("#run-max-turns").value || 12),
+          enable_witness: Boolean($("#run-witness") && $("#run-witness").checked),
         });
         attachRunStream(res.run);
         loadRunsList();

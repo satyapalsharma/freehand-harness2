@@ -42,10 +42,11 @@ from pathlib import Path
 from typing import Any, Callable, Protocol
 
 from .quorum import QuorumStore
-from .qwen_worker import CodingChunk, QwenCodingWorker
+from .qwen_worker import ChatBackend, CodingChunk, QwenCodingWorker
 from .router import route_task
 from .system_one import SystemOneEngine
 from .tunnel import _open_url
+from .witness import replay_witness_probe, run_witness_check
 
 FREEHAND_V5_PROMPT = """You are a frontier coding orchestrator running inside a minimal FreeHand loop.
 Nothing else is hard-coded for you: how you plan, inspect, delegate, steer, and verify is yours to decide.
@@ -77,6 +78,8 @@ class FreeHandMeter:
     drift_wakeups: int = 0
     steers_sent: int = 0
     votes_cast: int = 0
+    witness_checks: int = 0
+    witness_failures_caught: int = 0
     started_at: float = field(default_factory=time.perf_counter)
 
     @property
@@ -123,6 +126,8 @@ class FreeHandMeter:
             "drift_wakeups": self.drift_wakeups,
             "steers_sent": self.steers_sent,
             "votes_cast": self.votes_cast,
+            "witness_checks": self.witness_checks,
+            "witness_failures_caught": self.witness_failures_caught,
             "elapsed_s": round(time.perf_counter() - self.started_at, 2),
         }
 
@@ -437,6 +442,22 @@ class SoloFreeHandBackend:
             )
 
         last_obs = (req.transcript[-1].get("content") or "") if req.transcript else ""
+        if last_obs.startswith("[ADVERSARIAL WITNESS REPRODUCED FAILURE]"):
+            return FreeHandTurnResponse(
+                ok=True,
+                action={
+                    "action": "dispatch",
+                    "title": "Repair witness-reproduced edge case (Solo Qwen4)",
+                    "instruction": (
+                        "An independent Adversarial Witness check broke your patch in a fresh workspace copy. "
+                        "Fix the exact reproduced failure below and verify both the witness command and existing tests pass.\n\n"
+                        f"{last_obs[:1800]}"
+                    ),
+                },
+                provider=self.provider_name,
+                prompt_tokens=0,
+                completion_tokens=0,
+            )
         chunk_ok = "ok=True" in last_obs
         verified_fail = "verified=False" in last_obs
         if not chunk_ok and verified_fail and req.turn <= 1 + self.max_repair_chunks:
@@ -508,6 +529,9 @@ class FreeHandOrchestrator:
         bash_runner: Callable[[str, Path, int], tuple[int, str]] | None = None,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
         cancel_event: Any | None = None,
+        enable_witness: bool = False,
+        witness_backend: ChatBackend | None = None,
+        modulator_enabled: bool = True,
     ):
         self.frontier = frontier_backend
         self.worker = worker
@@ -519,6 +543,9 @@ class FreeHandOrchestrator:
         self.bash_runner = bash_runner
         self.event_cb = event_cb
         self.cancel_event = cancel_event
+        self.enable_witness = enable_witness
+        self.witness_backend = witness_backend
+        self.modulator_enabled = modulator_enabled
 
     def _run_bash(self, cmd: str, workdir: Path, timeout_s: int = 120) -> tuple[int, str]:
         if self.bash_runner is not None:
@@ -613,9 +640,13 @@ class FreeHandOrchestrator:
         chunk_max_wall_s: float | None = 540.0,
         event_cb: Callable[[dict[str, Any]], None] | None = None,
         cancel_event: Any | None = None,
+        enable_witness: bool | None = None,
     ) -> FreeHandRunResult:
         active_cb = event_cb if event_cb is not None else self.event_cb
         active_cancel = cancel_event if cancel_event is not None else self.cancel_event
+        use_witness = self.enable_witness if enable_witness is None else bool(enable_witness)
+        witness_ran = False
+        pending_witness_repro = ""
         if hasattr(self.frontier, "cancel_event"):
             self.frontier.cancel_event = active_cancel
 
@@ -722,6 +753,51 @@ class FreeHandOrchestrator:
             if not resp.ok or act_name == "done":
                 final_summary = str(action.get("summary") or resp.error or "FreeHand orchestrator finished.")
                 done_ok = bool(resp.ok)
+
+                # If a witness repro command was caught earlier, replay it in a fresh copy before accepting done!
+                if done_ok and pending_witness_repro:
+                    w_rc, w_out = replay_witness_probe(wd, pending_witness_repro)
+                    _emit(
+                        "witness_replay",
+                        repro_cmd=pending_witness_repro,
+                        exit_code=w_rc,
+                        passed=(w_rc == 0),
+                    )
+                    if w_rc != 0:
+                        done_ok = False
+                        final_summary = f"Witness reproduction command still failed (rc={w_rc}): {w_out[:400]}"
+                    pending_witness_repro = ""
+
+                # PathGuided Modulator Adversarial Witness Check (runs once on finished builds in a disposable copy)
+                if done_ok and use_witness and not witness_ran and turn < self.max_orchestrator_turns:
+                    witness_ran = True
+                    meter.witness_checks += 1
+                    wres = run_witness_check(
+                        workdir=wd,
+                        task=task,
+                        witness_backend=self.witness_backend or self.worker.backend,
+                        builder_summary=final_summary,
+                        verify_cmd=default_verify_cmd,
+                        allow_clean_tree=not (wd / ".git").exists(),
+                        event_cb=active_cb,
+                    )
+                    meter.qwen_prompt_tokens += wres.prompt_tokens
+                    meter.qwen_completion_tokens += wres.completion_tokens
+                    if wres.reproduced_failure:
+                        meter.witness_failures_caught += 1
+                        pending_witness_repro = wres.repro_cmd
+                        w_obs = (
+                            f"[ADVERSARIAL WITNESS REPRODUCED FAILURE]\n"
+                            f"Repro Command: `{wres.repro_cmd}` (fresh-copy exit_code={wres.replay_exit_code})\n"
+                            f"Rationale: {wres.rationale}\n"
+                            f"Failure Output:\n{wres.replay_output[:1000]}\n"
+                            f"{meter.format_line(ctx_chars)}\n"
+                            "Dispatch a surgical repair chunk to fix this reproduced edge-case failure, then finish with `done`."
+                        )
+                        transcript.append({"role": "user", "content": w_obs})
+                        self._save_transcript(transcript_path, transcript)
+                        continue
+
                 self._save_transcript(transcript_path, transcript)
                 break
 
@@ -902,6 +978,7 @@ class FreeHandOrchestrator:
                     drift_watchdog_cb=_drift_watchdog,
                     event_cb=active_cb,
                     cancel_event=active_cancel,
+                    modulator_enabled=self.modulator_enabled,
                 )
                 self.quorum.archive_chunk(chunk, wd)
                 meter.chunks_dispatched += 1

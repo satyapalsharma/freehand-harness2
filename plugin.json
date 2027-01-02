@@ -1,7 +1,7 @@
 {
   "name": "freehand-harness2",
   "displayName": "FreeHand × Harness²",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Use Antigravity as the Frontier FreeHand Orchestrator while offloading heavy file reading, code editing, and test loops to local/Colab Qwen4-35B-A3B on Google Harness² with >3-vote quorum self-evolution.",
   "logo": "assets/logo.svg",
   "homepage": "https://github.com/satyapalsharma/freehand-harness2",

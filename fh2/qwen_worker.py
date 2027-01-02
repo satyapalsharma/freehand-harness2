@@ -26,6 +26,7 @@ from typing import Any, Callable, Protocol
 from harness2.core import tree as harness_tree
 
 from .frontier_consult import gate_frontier_consult, make_consult_request
+from .modulator import ModulatorSession, format_missing_path_error
 from .surface import QWEN_CODING_SURFACE, ensure_seed_harness
 from .tunnel import TunnelConfig, _open_url
 
@@ -64,6 +65,7 @@ class CodingChunk:
     drift_check_interval: int = 3
     event_cb: Callable[[dict[str, Any]], None] | None = None
     cancel_event: Any | None = None
+    modulator_enabled: bool = True
 
 
 @dataclass
@@ -92,6 +94,7 @@ class ChunkResult:
     frontier_completion_tokens: int = 0
     gen_high_turns_used: int = 0
     fix_high_turns_used: int = 0
+    modulator_summary: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -746,7 +749,7 @@ class QwenCodingWorker:
         if name == "read_file":
             p = self._safe_path(workdir, str(args["path"]))
             if not p.is_file():
-                return f"ERROR: file not found: {args['path']}"
+                return format_missing_path_error(workdir, str(args["path"]))
             lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
             s = max(1, int(args.get("start_line") or 1))
             e = min(len(lines), int(args.get("end_line") or len(lines)))
@@ -764,7 +767,7 @@ class QwenCodingWorker:
         if name == "edit_file":
             p = self._safe_path(workdir, str(args["path"]))
             if not p.is_file():
-                return f"ERROR: file not found: {args['path']}"
+                return format_missing_path_error(workdir, str(args["path"]))
             src = p.read_text(encoding="utf-8")
             old_t = str(args["old_text"])
             new_t = str(args["new_text"])
@@ -965,6 +968,13 @@ class QwenCodingWorker:
             max_turns=chunk.max_turns,
         )
 
+        modulator = ModulatorSession.for_workspace(
+            workdir,
+            enabled=bool(chunk.modulator_enabled and not chunk.read_only and depth == 0),
+        )
+        if modulator.stacks:
+            _emit("modulator_init", stacks=modulator.stacks)
+
         try:
             for turn in range(1, chunk.max_turns + 1):
                 if chunk.cancel_event is not None and getattr(chunk.cancel_event, "is_set", lambda: False)():
@@ -1115,6 +1125,10 @@ class QwenCodingWorker:
                             + "; ".join(open_items[:5])
                             + ". Finish them and mark completed via `update_todos` before stopping."
                         )
+                    mod_refusals = modulator.check_finish_gates(modified)
+                    if mod_refusals:
+                        stop_failures.extend(mod_refusals)
+                        _emit("modulator_finish_held", refusals=mod_refusals, turn=turn)
                     if stop_failures and turn < chunk.max_turns:
                         hook_blocks += len(stop_failures)
                         feedback = "\n\n".join(stop_failures)
@@ -1244,6 +1258,16 @@ class QwenCodingWorker:
                                     dirty_since_last_cmd = True
                                     post_edit_clean_cmds = 0
                                     rel_p = str(parsed_args.get("path") or "").lstrip("./")
+                                    # Modulator `tool_result` file detectors (EOF truncation + stack obligations)
+                                    written_file = self._safe_path(workdir, str(parsed_args.get("path") or ""))
+                                    if written_file.is_file():
+                                        mod_notes = modulator.on_file_written(
+                                            rel_p or written_file.name,
+                                            written_file.read_text(encoding="utf-8", errors="replace"),
+                                        )
+                                        if mod_notes:
+                                            obs += "\n" + "\n".join(mod_notes)
+                                            _emit("modulator_notice", turn=turn, notes=mod_notes)
                                     # Hygiene guardrail 1: warn immediately if worker modifies repo test files
                                     # when target_files are strictly source files (avoids SWE-bench test_patch conflicts).
                                     target_has_tests = any(
@@ -1275,8 +1299,19 @@ class QwenCodingWorker:
                                             "before finishing (or place temp scripts under `/tmp/`).]"
                                         )
                                 elif tname == "run_cmd":
-                                    ran_any_cmd = True
-                                    dirty_since_last_cmd = False
+                                    cmd_rc_ok = obs.startswith("exit_code=0")
+                                    cmd_notes = modulator.on_cmd_result(
+                                        str(parsed_args.get("command") or ""),
+                                        0 if cmd_rc_ok else 1,
+                                        obs,
+                                    )
+                                    empty_pytest_sel = any("pytest-empty-selection" in n for n in cmd_notes)
+                                    if not empty_pytest_sel:
+                                        ran_any_cmd = True
+                                        dirty_since_last_cmd = False
+                                    if cmd_notes:
+                                        obs += "\n" + "\n".join(cmd_notes)
+                                        _emit("modulator_notice", turn=turn, notes=cmd_notes)
                         except Exception as exc:  # noqa: BLE001
                             obs = f"ERROR: {type(exc).__name__}: {exc}"
 
@@ -1294,7 +1329,11 @@ class QwenCodingWorker:
                             if is_cmd_fail and phase == "generate" and chunk.fix_high_turns > 0:
                                 # Unlock dedicated Fix-phase high-thinking quota right when debugging begins!
                                 phase = "fix"
-                        elif tname == "run_cmd" and obs.startswith("exit_code=0"):
+                        elif (
+                            tname == "run_cmd"
+                            and obs.startswith("exit_code=0")
+                            and "[MODULATOR · pytest-empty-selection]" not in obs
+                        ):
                             # Clean passing command clears stale prior errors (`fh2 v4.4`: stops false bounds escalations!)
                             last_turn_clean_cmd = True
                             recent_error_msgs.clear()
@@ -1393,12 +1432,18 @@ class QwenCodingWorker:
                     messages.append({"role": "user", "content": nudge4})
 
                 # fh2 v5.2 Auto-Finish Early Exit: stop burning turns 7-10 on redundant checks
-                # once source edits are in place and >=2 consecutive post-edit commands exited 0!
+                # once source edits are in place and >=2 consecutive post-edit commands exited 0
+                # AND no Modulator stack obligations or regressed green-checkpoints remain open!
+                has_open_regression = any(
+                    r.ever_passed and not r.last_passed for r in modulator.checkpoints.values()
+                )
                 if (
                     depth == 0
                     and modified
                     and last_turn_clean_cmd
                     and not dirty_since_last_cmd
+                    and not modulator.open_stack_obligations
+                    and not has_open_regression
                     and post_edit_clean_cmds >= 2
                     and turn >= 5
                 ):
@@ -1639,4 +1684,5 @@ class QwenCodingWorker:
             frontier_completion_tokens=frontier_completion_tokens,
             gen_high_turns_used=gen_high_used,
             fix_high_turns_used=fix_high_used,
+            modulator_summary=modulator.summary_dict(),
         )

@@ -95,7 +95,7 @@ def _http_json(
 
 
 def test_bundled_harness2_and_version() -> None:
-    assert __version__ == "1.1.0"
+    assert __version__ == "1.2.0"
     assert (BUNDLED_VENDOR / "harness2" / "core" / "tree.py").is_file()
     assert (BUNDLED_VENDOR / "harness2" / "LICENSE").is_file()
 
@@ -127,7 +127,7 @@ def test_cli_doctor_json(tmp_path: Path, capsys: Any) -> None:
     assert rc == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is True
-    assert out["fh2_version"] == "1.1.0"
+    assert out["fh2_version"] == "1.2.0"
     assert out["harness2"]["bundled_core"] is True
     assert out["harness2"]["active_version"] == "v0"
 
@@ -229,7 +229,7 @@ def test_mcp_server_and_compact_dispatch(tmp_path: Path) -> None:
     list_resp = srv.handle_request({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     assert list_resp is not None
     tool_names = {t["name"] for t in list_resp["result"]["tools"]}
-    assert tool_names == {"fh2_doctor", "fh2_connect", "fh2_dispatch", "fh2_vote"}
+    assert tool_names == {"fh2_doctor", "fh2_connect", "fh2_dispatch", "fh2_vote", "fh2_witness"}
 
     call_resp = srv.handle_request(
         {

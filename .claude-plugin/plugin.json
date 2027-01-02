@@ -1,6 +1,6 @@
 {
   "name": "freehand-harness2",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Use Claude Code as the Microsoft FreeHand Frontier Orchestrator over local/Colab Qwen4-35B-A3B on Google Harness² with >3-vote quorum self-evolution and 85-95% frontier token savings.",
   "author": {
     "name": "FreeHand x Harness² Contributors"

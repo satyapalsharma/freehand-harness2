@@ -18,7 +18,7 @@
     <div class="brand">
       <span class="brand-mark" aria-hidden="true">fh²</span>
       <div>
-        <div class="brand-title">FreeHand × Harness² <span id="app-version" class="badge badge-neutral">v1.0.0</span></div>
+        <div class="brand-title">FreeHand × Harness² <span id="app-version" class="badge badge-neutral">v1.2.0</span></div>
         <div class="brand-sub">Frontier FreeHand Orchestrator · Local LFM3 Watchdog · Qwen4-35B-A3B on Harness²</div>
       </div>
     </div>
@@ -116,6 +116,11 @@
                   <input type="number" id="run-max-turns" name="max_turns" min="2" max="40" value="12">
                 </label>
               </div>
+
+              <label class="input-row" style="align-items:center; gap:0.55rem; font-size:0.82rem;">
+                <input type="checkbox" id="run-witness" name="enable_witness" style="inline-size:auto;">
+                <span>Run <strong>Adversarial Witness Check</strong> in disposable copy before sign-off (Modulator v1.2)</span>
+              </label>
 
               <div class="form-actions">
                 <button type="submit" id="btn-start-run" class="btn btn-primary">Run Task</button>

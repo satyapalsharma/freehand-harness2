@@ -73,9 +73,18 @@ fh2 vote \
 
 ### 6. Fresh-Eyes Sign-Off
 
-Before reporting completion to the user:
-1. Check `git status --short` and `git diff --stat` (ensure zero untracked temp files or unintended edits).
-2. Confirm the verification command passed (`verified: true`), or run a quick final check if multiple chunks touched overlapping files.
+### 6. Adversarial Witness Check & Fresh-Eyes Sign-Off
+
+`fh2 v1.2` automatically enforces 0-token Modulator runtime guards inside `Qwen4` (`missing-path` nearby discovery, multi-language EOF truncation recovery, `pytest-empty-selection`, `green-checkpoint` regression memory, auto-detected `typescript`/`rust`/`go`/`django` stack checks, and `diff-hygiene`, each capped at `max_doses=1`).
+
+For complex or multi-requirement changes, run an isolated **Adversarial Witness Check** (`fh2 witness` CLI or `fh2_witness` MCP tool) before signing off:
+
+```bash
+fh2 witness --workdir "<repo_path>" --task "<original_task_spec>" --verify "<test_cmd>"
+```
+
+- Probes boundary/edge cases in a **disposable temporary copy** and replays any breaking command in a **second untouched copy** — reporting `reproduced_failure: true` (exit `1`) ONLY for genuinely reproduced bugs!
+- Finally, check `git status --short` and `git diff --stat` to ensure clean patch hygiene before reporting completion.
 
 ## Launching the Visual Web Studio (`fh2 ui`)
 

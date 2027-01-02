@@ -224,6 +224,17 @@ fh2 install-skill --target workspace --with-mcp
 
 ---
 
+## Event-Driven Modulator Runtime & Adversarial Witness Check (`fh2 v1.2`)
+
+Inspired by [PathGuided Modulator](https://github.com/PathGuided/modulator) (Apache-2.0), `fh2 v1.2` wraps `Qwen4-35B-A3B` in a **0-upfront-token event-driven runtime layer** (`tool_result` & `finish` hooks, preserving 100% KV/prompt-cache stability and capped at `max_doses = 1` per gate so pre-existing broken suites never cause infinite refusal loops):
+
+1. **Adversarial Witness Check (`fh2 witness` / `fh2 run --witness` / `fh2_witness` MCP)**: Clones the workspace into a fast disposable temporary copy (`<50 ms`, symlinking `.venv`/`node_modules`), runs an isolated clean-context Witness session to break edge cases, and **replays any failing probe in a second untouched workspace copy** — passing **only genuinely reproduced failures** back for repair.
+2. **`green-checkpoint` & `pytest-empty-selection`**: Tracks passing test commands across equivalent launchers (`pytest`, `python -m pytest`, `uv run pytest`) to hold finish on regressions, and catches `collected 0 items` empty test selections immediately.
+3. **Auto-Detected Stack Packs (`0` Prompt Tokens)**: Detects `tsconfig.json` (`ts-typecheck-before-finish` via `tsc --noEmit`), `Cargo.toml` (`rust`), `go.mod` (`go`), `manage.py` (`django`), and `pytest`/`mypy` automatically from workspace manifests.
+4. **`missing-path {nearby}`, `recover-truncated-write` & `diff-hygiene`**: Attaches nearby directory entries on file-not-found errors (saving 1 full turn), reports exact opening lines on truncated `.py`/`.ts`/`.js`/`.rs`/`.go`/`.json` writes, and blocks leftover merge markers (`<<<<<<<`), `.only` test locks, or `.orig`/`.rej` files.
+
+---
+
 ## Quorum-Driven `Harness²` Self-Evolution (`> 3` Votes Rule)
 
 Instead of letting a single noisy prompt mutation corrupt the local worker's instructions, `fh2` combines **semantic vote bucketing** with Google `Harness²`'s **`Propose → Probe → Compose`** verification gate:
@@ -245,9 +256,10 @@ fh2 vote \
 | Command | Description |
 | :--- | :--- |
 | `fh2 ui` / `fh2 --ui` | Start the Localhost Web Studio (`http://127.0.0.1:7860`) and open in browser |
-| `fh2 run "<task>"` | Run a coding task end-to-end (`--workdir`, `--verify`, `--provider`, `--solo`) |
+| `fh2 run "<task>" [--witness]` | Run a coding task end-to-end (`--workdir`, `--verify`, `--solo`, `--witness`) |
+| `fh2 witness --task "<spec>"` | Run standalone Adversarial Witness Check in disposable copy (exits `1` on reproduced bug) |
 | `fh2 install-skill` | Install `freehand-harness2` skill/plugin into Antigravity, Claude Code, and Codex |
-| `fh2 mcp` | Start zero-dependency stdio MCP server (`fh2_doctor`, `fh2_dispatch`, `fh2_vote`) |
+| `fh2 mcp` | Start zero-dependency stdio MCP server (`fh2_doctor`, `fh2_dispatch`, `fh2_vote`, `fh2_witness`) |
 | `fh2 doctor [--ping]` | Check Python, Git, active `Harness²` `c1..c8` tree, and live model latency |
 | `fh2 connect` | Configure & smoke-test a local or Colab `Qwen4-35B-A3B` endpoint |
 | `fh2 status` | Print active `Harness²` version, `c1..c8` character census, and quorum buckets |
@@ -272,3 +284,4 @@ pytest -q
 Released under the [MIT License](LICENSE).
 - Bundles the pure-Python core of [Google Research `harness2`](https://github.com/google-research/harness2) under Apache-2.0 (`fh2/_vendor/harness2/LICENSE`).
 - Frontier orchestration architecture inspired by [Microsoft `FreeHand`](https://github.com/microsoft/FreeHand) (MIT).
+- Zero-token runtime gates and disposable-copy Adversarial Witness protocol inspired by [PathGuided `Modulator`](https://github.com/PathGuided/modulator) (Apache-2.0).
